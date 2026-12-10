@@ -1,0 +1,525 @@
+/* =========================================================
+   GREE X — Hero motion (Comp2.mp4 再現)
+   1920px 幅のデザインを --u（= 100vw / 1920）で等倍スケール
+   ========================================================= */
+/* ---------- フォント（欧文はセルフホスト / 和文は Google Fonts） ---------- */
+@font-face { font-family: "Oswald"; font-weight: 300; font-display: swap; src: url(../assets/fonts/oswald-latin-300-normal.woff2) format("woff2"); }
+@font-face { font-family: "Oswald"; font-weight: 500; font-display: swap; src: url(../assets/fonts/oswald-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 300; font-display: swap; src: url(../assets/fonts/nunito-sans-latin-300-normal.woff2) format("woff2"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 400; font-display: swap; src: url(../assets/fonts/nunito-sans-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 600; font-display: swap; src: url(../assets/fonts/nunito-sans-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 700; font-display: swap; src: url(../assets/fonts/nunito-sans-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Roboto Condensed"; font-weight: 400; font-display: swap; src: url(../assets/fonts/roboto-condensed-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Roboto Condensed"; font-weight: 500; font-display: swap; src: url(../assets/fonts/roboto-condensed-latin-500-normal.woff2) format("woff2"); }
+
+@property --sa { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --sl { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
+@property --wa { syntax: "<angle>"; inherits: true; initial-value: 89deg; }   /* OUR WORKS 上端の墨の描き */   /* 左の白い円の描き */   /* 筆本体の描き（AE: sumi2 / Trim End） */
+
+:root {
+  --u: calc(100vw / 1920);
+  --navy: #1b2531;
+  --grey: #dbdcde;
+  --cyan: #10e2f1;
+  --sa: 0deg;
+  --ff-en: "Nunito Sans", "Noto Sans JP", sans-serif;
+  --ff-jp: "Noto Sans JP", sans-serif;
+  --ff-disp: "Oswald", "Noto Sans JP", sans-serif;
+  --ff-nav: "Roboto Condensed", "Nunito Sans", sans-serif;
+  --hbg: 0;     /* ヘッダー背景（スクロール前は無し） */
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #fff; color: var(--navy); font-family: var(--ff-jp); }
+body { overflow-x: hidden; }
+a { color: inherit; text-decoration: none; }
+img { display: block; }
+
+/* ---------- stage（固定・スクロールで演出） ---------- */
+.stage {
+  position: fixed; inset: 0; overflow: hidden;
+  /* 右の円の筆：右.jpg をパス化（sumi-right.svg）→ 表示用に PNG 化したマスク。描き始めは筆の溜まりから時計回り
+     （--sa を .stage で動かすので、ここで定義） */
+  --mask-body: url(../assets/img/sumi-right.png), conic-gradient(from 320deg, #000 0deg, #000 var(--sa), transparent calc(var(--sa) + .5deg));
+  /* 左の円：左.jpg をパス化→PNG。右と同じく筆の溜まりから時計回りに描く */
+  --mask-left: url(../assets/img/sumi-left-psb.webp), conic-gradient(from 140deg, #000 0deg, #000 var(--sl), transparent calc(var(--sl) + .5deg));
+}
+.scroll-space { height: 520vh; }
+.bg { position: absolute; inset: 0; background: #fff; }
+
+/* ---------- 筆リング ----------
+   回転・グラデーション帯の移動は JS が transform だけを書き換える（再描画・スタイル再計算を起こさない） */
+/* 右の円（カード内）：中心 (1400,515)・1600px（左の円に合わせて左へ） */
+.ring { --rs: 1600; position: absolute; left: calc(600 * var(--u)); top: calc(-285 * var(--u)); width: calc(1600 * var(--u)); height: calc(1600 * var(--u)); pointer-events: none; will-change: transform; }
+.brush {
+  position: absolute; inset: 0; background: var(--fill); overflow: hidden;
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+  -webkit-mask-image: var(--mask-body); mask-image: var(--mask-body);
+}
+/* 描き終わったら描き順の conic を外して 1 枚マスクに（軽量化） */
+.is-drawn .brush { -webkit-mask-image: url(../assets/img/sumi-right.png); mask-image: url(../assets/img/sumi-right.png); }
+
+/* 右の円（カードの外・青）：大きさ・回転はカード内と同じで、右へずらすだけ（中心 1520,515） */
+.ring--page { --fill: linear-gradient(135deg, #2bb3df 0%, #1f9fd0 50%, #1d8fd6 100%); left: calc(690 * var(--u)); }
+
+/* 筆の中を下から上へ流れるグラデーション（AE: gradient comp を筆で切り抜き, 不透明度 40%）
+   帯は JS で「筆の回転を打ち消す回転＋縦移動」させ、常に水平・ページ基準で動く */
+.band {
+  position: absolute; left: -30%; width: 160%; top: 0; height: calc(1968 * var(--u));
+  transform-origin: 50% calc(800 * var(--u));   /* = 筆の中心 */
+  opacity: .4; will-change: transform;
+  background: linear-gradient(to bottom, rgba(0,145,255,0) 0%, rgba(13,60,135,1) 46.5%, rgba(12,57,128,1) 55.1%, rgba(0,145,255,0) 100%);
+}
+
+/* 左の円（白い筆）：中心 (400,561)・1500px。写真の切り抜きの墨と同じ位置・同じ回転 */
+.ring-left { position: absolute; left: calc(-350 * var(--u)); top: calc(-189 * var(--u)); width: calc(1500 * var(--u)); height: calc(1500 * var(--u)); pointer-events: none; will-change: transform; }
+.ring-left__ink {
+  position: absolute; inset: 0; background: #fff;
+  -webkit-mask-image: var(--mask-left); mask-image: var(--mask-left);
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+.is-drawn-left .ring-left__ink { -webkit-mask-image: url(../assets/img/sumi-left-psb.webp); mask-image: url(../assets/img/sumi-left-psb.webp); }
+.ring--in    { --fill: var(--cyan); }
+/* WHO の白い円：トップの左の白い円と同じ形・位置・回転（次の DX の赤い円につながる） */
+.ring--white { --fill: #fff; left: calc(-350 * var(--u)); top: calc(-189 * var(--u)); width: calc(1500 * var(--u)); height: calc(1500 * var(--u)); visibility: hidden; opacity: 0; }
+.ring--white .brush, .is-drawn .ring--white .brush { -webkit-mask-image: url(../assets/img/sumi-left-psb.webp); mask-image: url(../assets/img/sumi-left-psb.webp); }
+
+/* ---------- HERO カード ---------- */
+.hero-shadow {
+  position: absolute; left: calc(410 * var(--u)); top: calc(898 * var(--u));
+  width: calc(1100 * var(--u)); height: calc(96 * var(--u));
+  border-radius: 50%; background: #1b2531; opacity: .28; filter: blur(calc(18 * var(--u))) opacity(var(--shf, 1));   /* Figma のレイヤーブラー 36 = CSS の blur 18 相当。--shf：スクロールで消す（opacity は読み込み時の登場用） */
+}
+.card-wrap { position: absolute; inset: 0; }
+/* カードの影（drop-shadow 0 10 24 と同じ見え方の box-shadow 0 10 48）。位置・角丸は JS でカードの切り抜きに合わせる */
+.card-shadow { position: absolute; left: calc(60 * var(--u)); top: calc(120 * var(--u)); width: calc(1800 * var(--u)); height: calc(850 * var(--u));
+  border-radius: calc(40 * var(--u)); box-shadow: 0 calc(10 * var(--u)) calc(48 * var(--u)) rgba(27, 37, 49, .10); }   /* drop-shadow のぼかし値は標準偏差、box-shadow はその 2 倍で同じ見え方 */
+.card__photos { position: absolute; inset: 0; }
+.photo--base.is-off { visibility: hidden !important; }   /* 2〜4枚目の表示中は描かない */
+.card {
+  position: absolute; inset: 0; background: var(--grey); overflow: hidden; isolation: isolate;
+  /* JS で上書き（カード位置：x60 y120 w1800 h850 r40） */
+  clip-path: inset(calc(120 * var(--u)) calc(60 * var(--u)) calc(100% - 970 * var(--u)) calc(60 * var(--u)) round calc(40 * var(--u)));
+}
+
+/* 写真エリア（ページ座標でカードの位置に置く）
+   要素は画面全体。画像そのものは .photo__media がカードの位置（x60 y120 w1800 h850）に置く。
+   マスクは画像・グラデーションだけで作る（SVG の mask は中身が動くたびに全体を描き直すため使わない）。
+   墨の回転はマスクを持つ要素ごと回し（.photo__spin）、中身は逆に回して止める（.photo__unspin）＝変形だけなので GPU の合成で済む */
+.photo {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  opacity: 0; will-change: opacity;
+}
+/* 上の層①：左の矩形（カード座標 x-60〜340・y-60〜920）＋内側の円（中心 340,441・半径 508）。回らないので止まったまま */
+.photo--static {
+  --m-rect: linear-gradient(#000, #000);
+  --m-circle: radial-gradient(circle calc(508 * var(--u)) at calc(400 * var(--u)) calc(561 * var(--u)), #000 99.8%, transparent 100%);
+  -webkit-mask-image: var(--m-rect), var(--m-circle); mask-image: var(--m-rect), var(--m-circle);
+  -webkit-mask-size: calc(400 * var(--u)) calc(980 * var(--u)), 100% 100%; mask-size: calc(400 * var(--u)) calc(980 * var(--u)), 100% 100%;
+  -webkit-mask-position: 0 calc(60 * var(--u)), 0 0; mask-position: 0 calc(60 * var(--u)), 0 0;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+/* 回る墨（1500 角・中心＝左の円の中心 ページ 400,561）。写真の全層で共通。墨の形は「Calligrapher_drawing_dynamic_ink…psb」（従来の墨と位置・大きさ・向きを画像合わせで一致させて配置） */
+.photo__spin {
+  position: absolute; left: calc(-350 * var(--u)); top: calc(-189 * var(--u)); width: calc(1500 * var(--u)); height: calc(1500 * var(--u));
+  transform-origin: 50% 50%; will-change: transform;
+  -webkit-mask-image: url(../assets/img/sumi-left-psb.webp); mask-image: url(../assets/img/sumi-left-psb.webp);
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+/* 上の層②：墨から内側の円を除く（①と重ならないように） */
+.photo--ink .photo__spin {
+  --m-hole: radial-gradient(circle calc(508 * var(--u)) at 50% 50%, #000 99.8%, transparent 100%);
+  -webkit-mask-image: url(../assets/img/sumi-left-psb.webp), var(--m-hole); mask-image: url(../assets/img/sumi-left-psb.webp), var(--m-hole);
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  -webkit-mask-composite: source-out; mask-composite: subtract;
+}
+/* 軽量化：各層を自分のマスクの範囲で切る（範囲外はマスクで見えないので見た目は同じ。合成する面積だけが減る） */
+.photo--static { width: calc(1150 * var(--u)); overflow: hidden; }   /* 左の四角＋円は x 1150 より右に出ない */
+.photo__spin { overflow: hidden; }                                    /* 墨の画像の外は描かない */
+/* 1枚目の表示中、回る墨の層（21〜25）は一番上の墨だけの層（11〜15）の真下に完全に重なる：その層の色合成の筆は見えないので描かない */
+.photo--ink.is-under .ring--tint { visibility: hidden; }
+.photo__unspin { position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform; }
+.photo__page { position: absolute; left: calc(350 * var(--u)); top: calc(189 * var(--u)); width: 100vw; height: 100vh; }   /* ページの原点 */
+.photo__media { position: absolute; left: calc(60 * var(--u)); top: calc(120 * var(--u)); width: calc(1800 * var(--u)); height: calc(850 * var(--u)); background: #fff; transform-origin: calc(340 * var(--u)) calc(441 * var(--u)); }   /* 左の円の中心 */
+.slide { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; clip-path: inset(0 0 0 100%); }
+.slide.is-active { clip-path: inset(0 0 0 0); }
+.slide--strips { background: #fff; }
+.strips-track { position: absolute; inset: 0; will-change: transform; }   /* 帯ごと左へ流れる（JS で作る）：この要素だけを合成レイヤーにする */
+/* 墨だけの層の色合成の筆：写真と同じ枠（カードの位置）でワイプする。筆の位置はページ座標から枠の分だけずらす */
+.photo__tintclip { position: absolute; left: calc(60 * var(--u)); top: calc(120 * var(--u)); width: calc(1800 * var(--u)); height: calc(850 * var(--u)); }
+.photo__tintclip .ring--tint { left: calc(540 * var(--u)); top: calc(-405 * var(--u)); }
+/* カルーセル1枚目：21〜25（切り抜き人物・背景透明）を左の四角＋円＋墨の層に、11〜15 を墨だけの層（.photo--base・一番上）に */
+.photo--static .photo__media, .photo--ink .photo__media,
+.photo--static .slide--strips, .photo--ink .slide--strips { background: transparent; }
+.photo--base .photo__media, .photo--base .slide--strips { background: transparent; }   /* 墨だけの層は一番上：すき間は下の 21〜25 の層が見える */
+.strip { -webkit-user-drag: none; user-select: none; pointer-events: none; position: absolute; top: 0; left: calc(var(--x) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(850 * var(--u)); }
+
+/* 写真に重なる筆：写真エリア（.photo）の中に置き、写真とだけ合成する */
+.ring--tint { --fill: linear-gradient(135deg, #00c8f0 0%, #00a0dc 50%, #0088e0 100%); left: calc(600 * var(--u)); top: calc(-285 * var(--u)); z-index: 99999; }
+.ring--color { mix-blend-mode: color; }
+.ring--half { opacity: .25; }
+
+/* ---------- HERO テキスト ---------- */
+.hero-title {
+  position: absolute; left: calc(1140 * var(--u)); top: calc(318 * var(--u));
+  font-family: var(--ff-disp); font-weight: 500; color: #fff;
+  font-size: calc(168 * var(--u)); line-height: 1.14; letter-spacing: .015em;
+}
+.hero-title span { display: block; }
+.hero-title, .hero-lead { translate: 0 var(--sy, 0px); }   /* --sy：スクロールで上へ（transform は読み込み時の登場用） */
+.hero-lead {
+  position: absolute; left: calc(1376 * var(--u)); top: calc(768 * var(--u)); width: calc(420 * var(--u));
+  font-family: var(--ff-jp); font-weight: 700; color: #fff;
+  font-size: calc(26 * var(--u)); letter-spacing: .38em; line-height: 1;
+}
+.hero-lead span { display: block; }
+.hero-lead b { font-size: calc(38 * var(--u)); }
+.hero-lead .l2 { margin-top: calc(28 * var(--u)); text-align: right; letter-spacing: .38em; margin-right: calc(-14 * var(--u)); }
+
+/* カルーセル内の ● ページャー（左下） */
+.hero-dots { position: absolute; left: 50%; translate: -50% 0; top: calc(908 * var(--u));   /* 横の中央 */ display: flex; align-items: center; gap: calc(14 * var(--u)); z-index: 5; pointer-events: none; }
+.hero-dots i { width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, .55); box-shadow: 0 0 calc(6 * var(--u)) rgba(0, 0, 0, .25); transition: background .4s, transform .4s; }
+.hero-dots i.is-active { background: #fff; transform: scale(1.3); }
+
+.scroll-cue { position: absolute; left: calc(50% - var(--cw, 32px) / 2); top: calc(976 * var(--u)); width: var(--cw, 32px); height: calc(var(--ch, 48px) + var(--cg, 16px) + var(--cl, 64px)); opacity: 0; }   /* 位置・大きさは main.js で整数 px（大きさは 8 の倍数）に */
+.scroll-cue .mouse { display: block; width: var(--cw, 32px); height: var(--ch, 48px); border: 1px solid #1b2531; border-radius: calc(var(--cw, 32px) / 2); opacity: .75; position: relative; }
+/* スクロール誘導（3 秒でくり返し）：マウスだけ → 線の出発点に点が出て、すぐフェードアウト → 線が下へ伸びる（1 秒）
+   → 0.2 秒待つ → 出発点（上）が下へ動いて短くなる（1 秒）→ 長さ 0 → 少し待って最初から。
+   伸びる・縮むのイージング：最初の 20% くらいで最速、そのあと減速（cubic-bezier(.3, 0, .1, 1)） */
+.scroll-cue::after { content: ""; position: absolute; left: calc(var(--cw, 32px) / 2); top: calc(var(--ch, 48px) + var(--cg, 16px)); width: 1px; height: 4px; background: #1b2531; opacity: 0; will-change: opacity; animation: cueDot 3s linear infinite; }   /* 線の出発点の点 */
+.scroll-cue .line { position: absolute; left: calc(var(--cw, 32px) / 2); top: calc(var(--ch, 48px) + var(--cg, 16px)); display: block; width: 1px; height: var(--cl, 64px); background: #1b2531; opacity: .6; transform-origin: 50% 0; transform: scaleY(0); will-change: transform; animation: cueLine 3s infinite; }   /* 伸びる線（元の長さの約 80%） */
+@keyframes cueDot { 0%, 6.67% { opacity: 0 } 13.34%, 16.67% { opacity: .6 } 25%, 100% { opacity: 0 } }   /* 0.2 秒からフェードイン（0.2 秒）→ 0.5 秒までそのまま → フェードアウト */
+@keyframes cueLine {
+  /* clip-path は毎フレーム描き直しになるため、変形（伸縮＋移動）で同じ動きにする：GPU だけで動く */
+  0%, 16.67% { transform: translateY(0) scaleY(0); animation-timing-function: cubic-bezier(.3, 0, .1, 1); }      /* 0.5 秒から伸びる */
+  50%        { transform: translateY(0) scaleY(1); }                                                          /* 1.5 秒で伸びきる */
+  56.67%     { transform: translateY(0) scaleY(1); animation-timing-function: cubic-bezier(.3, 0, .1, 1); }      /* 0.2 秒後に縮み始める */
+  90%, 100%  { transform: translateY(100%) scaleY(0); }                                                       /* 出発点（上）が下へ動いて、2.7 秒で長さ 0 */
+}
+
+/* ---------- セクション共通 ---------- */
+.sec-head { position: absolute; left: 0; top: calc(150 * var(--u)); width: 100%; height: calc(115 * var(--u)); }
+/* WHO WE ARE / WHAT WE DO の見出し（Figma の tsec__title）：Nunito Sans Light 108・行間 150%、
+   文字は左から 120、下に 16 空けて 1px の線（白 90%）。線は文字の右 16 まで */
+.sec-title {
+  position: absolute; left: 0; bottom: 0; margin: 0; padding: 0 calc(16 * var(--u)) calc(16 * var(--u)) calc(120 * var(--u));
+  border-bottom: 1px solid rgba(255, 255, 255, .9);
+  font-family: var(--ff-en); font-weight: 300; color: #fff; white-space: nowrap;
+  font-size: calc(108 * var(--u)); letter-spacing: .08em; line-height: 1.5;
+}
+#who .sec-title { letter-spacing: .015em; }   /* WHO WE ARE は字間 1.5% */
+.more {
+  position: absolute; right: calc(56 * var(--u)); bottom: calc(8 * var(--u));
+  font-family: var(--ff-en); font-size: calc(30 * var(--u)); letter-spacing: .04em; color: var(--navy);
+  display: flex; align-items: center; gap: calc(14 * var(--u));
+}
+.more i, .what__more i, .what__sub em i {
+  display: inline-block; width: calc(50 * var(--u)); height: calc(50 * var(--u)); border: 1px solid currentColor; border-radius: 50%; position: relative;
+}
+.more i::after, .what__more i::after, .what__sub em i::after { content: "→"; position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: .5em; }
+
+/* ---------- WHO WE ARE ---------- */
+.who { position: absolute; inset: 0; pointer-events: none; }
+.who > * { opacity: 0; }
+.who__row { position: absolute; left: 0; width: 100%; }
+.who__row--1 { top: calc(340 * var(--u)); }
+.who__row--2 { top: calc(892 * var(--u)); }
+.label {
+  position: absolute; right: calc(1920 * var(--u) - 908 * var(--u)); top: calc(26 * var(--u));
+  font-family: var(--ff-en); font-weight: 700; font-size: calc(17 * var(--u)); letter-spacing: .06em; color: #0d6680;
+  display: flex; align-items: center; gap: calc(12 * var(--u)); white-space: nowrap;
+}
+.who__row--2 .label { top: calc(4 * var(--u)); }
+.label::before { content: ""; width: calc(22 * var(--u)); height: calc(22 * var(--u)); border-radius: 50%; background: #0d6680; }
+.who__content { position: absolute; left: calc(960 * var(--u)); top: 0; }
+.who__lead { font-weight: 700; font-size: calc(44 * var(--u)); letter-spacing: .14em; line-height: 1.75; color: #0c1016; white-space: nowrap; }
+.who__lead .big { font-size: calc(72 * var(--u)); line-height: 1; }
+.who__lead .ch { display: inline-block; opacity: 0; filter: blur(6px); will-change: opacity, transform, filter; }   /* 初期は非表示（自分の番が来るまで出ない） */   /* 1 文字ずつのアニメーション（inline のままだと Chrome で blur が効かない） */
+.who__body { margin-top: calc(30 * var(--u)); font-size: calc(20 * var(--u)); line-height: 2.55; letter-spacing: .08em; color: #59636d; white-space: nowrap; }
+.who__body--s { margin-top: calc(14 * var(--u)); font-size: calc(17 * var(--u)); line-height: 2.2; }
+.who__sub { font-weight: 700; font-size: calc(21 * var(--u)); letter-spacing: .1em; color: #0c1016; white-space: nowrap; }
+.who__rule { display: block; margin-top: calc(36 * var(--u)); width: calc(172 * var(--u)); height: 1px; background: #fff; }
+
+/* ---------- WHAT WE DO ---------- */
+.dark {
+  position: absolute; inset: 0; opacity: 0; overflow: hidden;
+  background: radial-gradient(120% 120% at 50% 50%, #0b1433 0%, #04081a 60%, #04081a 100%);
+  clip-path: inset(0 0 0 0 round 0px);
+}
+.dark__rings { position: absolute; transform-origin: 50% 50%; filter: blur(calc(10 * var(--u))); opacity: .92; }
+/* DX CONSULTING：トップの円（左＝白い筆 sumi-left／右＝青い筆 sumi-right）を赤・青にして使う。トップと同じく回転（JS） */
+.sumi { position: absolute; top: 50%; aspect-ratio: 1 / 1; will-change: transform; }
+.sumi .brush { -webkit-mask-image: url(../assets/img/sumi-right.png); mask-image: url(../assets/img/sumi-right.png); }
+.sumi--red  { left: 1.5%; width: 47%; margin-top: -23.5%; --fill: #ff2f5b; z-index: 1; }
+.sumi--red .brush { -webkit-mask-image: url(../assets/img/sumi-left-psb.webp); mask-image: url(../assets/img/sumi-left-psb.webp); }
+.sumi--blue { left: 45%; width: 50%; margin-top: -25%; --fill: linear-gradient(135deg, #2fd2f7, #1a7fe0); z-index: 2; }   /* 青を上に */
+
+.what { position: absolute; inset: 0; pointer-events: none; }
+.what > * { opacity: 0; }
+.what .more { color: var(--side-c, var(--navy)); }   /* 暗転（紺）の上では白 → 縮小でグレーに戻ると紺 */
+.what .sec-head { top: calc(186 * var(--u)); }
+#whatHead .more { right: calc(88 * var(--u)); }   /* WHAT WE DO の more：右のページャー（右端から 20〜48px）と重ならない位置 */
+.what__main {
+  position: absolute; left: calc(240 * var(--u)); top: calc(342 * var(--u)); width: calc(1440 * var(--u)); height: calc(384 * var(--u));
+  border-radius: calc(36 * var(--u)); color: #fff;
+}
+.what__name {
+  position: absolute; left: 0; top: 0; width: calc(720 * var(--u)); height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-family: var(--ff-en); font-weight: 700; font-size: calc(64 * var(--u)); letter-spacing: .04em; line-height: 1.1;
+}
+.what__name small { margin-top: calc(26 * var(--u)); font-family: var(--ff-jp); font-size: calc(18 * var(--u)); letter-spacing: .14em; }
+.what__desc { position: absolute; left: calc(722 * var(--u)); top: calc(126 * var(--u)); font-size: calc(18 * var(--u)); line-height: 3; letter-spacing: .08em; white-space: nowrap; color: rgba(255,255,255,.9); }
+.what__more { position: absolute; left: calc(722 * var(--u)); right: calc(44 * var(--u)); top: calc(323 * var(--u)); padding-top: 0; display: flex; justify-content: flex-end; align-items: center; gap: calc(10 * var(--u)); font-family: var(--ff-en); font-size: calc(16 * var(--u)); color: rgba(255,255,255,.6); border-top: 1px solid rgba(255,255,255,.08); height: calc(40 * var(--u)); }
+.what__more i { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.what__row { position: absolute; left: calc(240 * var(--u)); top: calc(742 * var(--u)); width: calc(1440 * var(--u)); display: flex; gap: calc(24 * var(--u)); }
+.what__sub {
+  position: relative; flex: 1; height: calc(240 * var(--u)); border-radius: calc(30 * var(--u));
+  background: rgba(27, 37, 49, .05); border: 1px solid rgba(255,255,255,.65);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff;
+}
+.what__sub span { font-family: var(--ff-en); font-weight: 700; font-size: calc(46 * var(--u)); letter-spacing: .05em; }
+.what__sub small { margin-top: calc(12 * var(--u)); font-size: calc(15 * var(--u)); letter-spacing: .12em; }
+.what__sub em { position: absolute; right: calc(36 * var(--u)); bottom: calc(30 * var(--u)); display: flex; align-items: center; gap: calc(8 * var(--u)); font-style: normal; font-family: var(--ff-en); font-size: calc(16 * var(--u)); color: rgba(255,255,255,.75); }
+.what__sub em i { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+
+/* ---------- 左下ラベル / 右インデックス ---------- */
+.index { position: fixed; right: calc(20 * var(--u)); top: calc(407 * var(--u)); list-style: none; margin: 0; padding: 0; z-index: 60; pointer-events: none; }
+.index li { width: calc(28 * var(--u)); height: 1px; background: var(--side-c); margin-bottom: calc(45 * var(--u)); opacity: .9; }
+.index li.on { transform: scaleY(4); }   /* 今いるセクションは縦に 4 倍の太さ */
+/* Figma「tick」：セクション名の下の線（44×3、#1b2531）。下から 80px に固定、色は文字と同じく背景に合わせて切り替え */
+.tsec-tick { position: fixed; left: 0; bottom: calc(80 * var(--u)); width: calc(44 * var(--u)); height: calc(3 * var(--u)); background: var(--side-c); z-index: 60; opacity: 0; pointer-events: none; }
+/* Figma「tsec__side」：左下のセクション名（全セクション共通のデザイン。左下に固定）
+   x22 / 線の上、Oswald Medium 14px、下から上へ読む。色は背景に合わせて黒⇔白（--side-c を JS で切り替え） */
+:root { --side-c: #1b2531; }
+.tsec-side {
+  position: fixed; left: calc(22 * var(--u)); bottom: calc(91 * var(--u)); z-index: 60; margin: 0; opacity: 0;   /* 線の 8px 上 */
+  writing-mode: vertical-rl; transform: rotate(180deg); translate: 0 var(--ly, 0px);
+  font-family: "Oswald", sans-serif; font-weight: 500; font-size: calc(14 * var(--u)); line-height: 1.5;
+  letter-spacing: calc(.14 * var(--u)); color: var(--side-c); white-space: nowrap; pointer-events: none;
+}
+
+/* ---------- ヘッダー ---------- */
+.hdr { position: fixed; left: 0; top: 0; width: 100%; height: calc(104 * var(--u)); z-index: 50; opacity: 0; }
+.hdr::before {
+  content: ""; position: absolute; left: var(--hx, 0px); right: var(--hx, 0px); top: 0; bottom: var(--hb, 0px);
+  background: rgba(255, 255, 255, var(--hbg)); border-radius: 0 0 var(--hr, 0px) var(--hr, 0px);
+  box-shadow: 0 calc(6 * var(--u)) calc(24 * var(--u)) rgba(27, 37, 49, var(--hs, 0));
+}
+.hdr__in { position: absolute; inset: 0; transform-origin: 0 0; }
+.hdr__logo { position: absolute; left: calc(45 * var(--u)); top: calc(19 * var(--u)); width: calc(190 * var(--u)); }
+.hdr__logo img { width: 100%; height: auto; }
+.hdr__nav { position: absolute; left: calc(557 * var(--u)); top: calc(24 * var(--u)); display: flex; }
+.hdr__nav a {
+  width: calc(146.4 * var(--u)); text-align: center;
+  font-family: var(--ff-nav); font-size: calc(23 * var(--u)); letter-spacing: .06em; line-height: 1.1; color: #1b2531;
+  display: flex; flex-direction: column; align-items: center;
+}
+.hdr__nav small { margin-top: calc(6 * var(--u)); font-family: var(--ff-jp); font-size: calc(11 * var(--u)); letter-spacing: .1em; color: #7b8590; }
+.btn { position: absolute; top: calc(26 * var(--u)); height: calc(52 * var(--u)); border-radius: calc(26 * var(--u)); display: grid; place-items: center; font-family: var(--ff-nav); font-size: calc(23 * var(--u)); letter-spacing: .08em; }
+.btn--line { left: calc(1458 * var(--u)); width: calc(200 * var(--u)); border: 1px solid #1b2531; color: #1b2531; }
+.btn--dark { left: calc(1675 * var(--u)); width: calc(198 * var(--u)); background: #1b2531; color: #fff; }
+
+/* ---------- カーソル ---------- */
+.cursor {
+  position: fixed; left: 0; top: 0; width: calc(110 * var(--u)); height: calc(110 * var(--u)); margin: calc(-55 * var(--u)) 0 0 calc(-55 * var(--u));
+  border-radius: 50%; background: rgba(45, 50, 58, .78); pointer-events: none; z-index: 60; opacity: 0; transition: opacity .3s;
+}
+.cursor.is-on { opacity: 1; }
+
+@media (hover: none) { .cursor { display: none; } }
+@media (prefers-reduced-motion: reduce) { .scroll-cue .line, .scroll-cue::after { animation: none; } .scroll-cue .line { transform: none; } }
+
+/* 画面サイズ変更時のローディング */
+.loader { position: fixed; inset: 0; z-index: 2147483000; background: #fff; display: flex; align-items: center; justify-content: center; opacity: 0; visibility: hidden; transition: opacity .4s ease, visibility 0s linear .4s; }
+.loader.is-show, .is-reloading .loader { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
+/* 最初の読み込み：画像・書体がそろうまでローディングだけを表示（main.js が html に is-loaded を付けたらフェードアウト） */
+html:not(.is-loaded) .loader { opacity: 1; visibility: visible; transition: none; }
+html:not(.is-loaded) body > :not(.loader) { visibility: hidden; }
+/* ローディング：読み込みの進み具合を横のバーで表示（--lp：0〜1、main.js が更新） */
+.loader__ring { display: none; }
+.loader::before, .loader::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; }   /* 画面の横幅いっぱい */
+.loader::before { background: rgba(27, 37, 49, .1); }
+.loader::after { background: linear-gradient(90deg, #00c8f0, #0088e0); transform-origin: left center; transform: scaleX(var(--lp, 0)); transition: transform .3s ease-out; }
+@keyframes loaderSpin { to { transform: rotate(360deg); } }
+
+
+/* =========================================================
+   トップページ下部（Figma「GREE X / TOP — 1920」Our Works 以降）
+   スクロール演出の後ろから通常のスクロールで上がってくる
+   ========================================================= */
+.lower { position: relative; z-index: 45; }
+.lower a { color: inherit; text-decoration: none; }
+.lower p { margin: 0; }
+.sec { position: relative; overflow: hidden; }
+.container { position: relative; padding: 0 calc(336 * var(--u)); }
+
+/* セクション見出し（st）：Oswald Light 100 / 下線＋グラデーションのバー */
+.st-row { display: flex; align-items: flex-end; justify-content: space-between; }
+.st { width: calc(1099 * var(--u)); display: flex; flex-direction: column; gap: calc(24 * var(--u)); }
+/* セクションの見出し（Figma の st）：Nunito Sans Light 108・字間 8%・行間 150%、見出しの 24 下に 1px の線（幅 1099）。線の上のバーはなし */
+.st__title { margin: 0; font: 300 calc(108 * var(--u))/1.5 var(--ff-en); letter-spacing: .08em; color: var(--navy); white-space: nowrap; }
+.st__line { position: relative; height: 1px; background: #1b2531; }
+.st__bar { display: none; }
+.arrow-link { display: flex; align-items: center; gap: calc(16 * var(--u)); font: 700 calc(14 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: var(--navy); }
+.arrow-circle { display: flex; align-items: center; justify-content: center; width: calc(36 * var(--u)); height: calc(36 * var(--u)); border: 1px solid currentColor; border-radius: 50%; font: 400 calc(14 * var(--u))/1.5 "Nunito Sans", sans-serif; }
+
+/* ---------- 04 OUR WORKS ---------- */
+/* 上端：墨の丸（sumi.ai の丸ごと）の上側がかかる。頂点は OUR WORKS の上端より 150 上（WHAT WE DO の下の余白に重ねる）。
+   横はグレーの余白（110：丸の端が画面の左右でこれより上に来るので、四角い背景の角が見えない）、その下は四角い背景で、下端は直線。
+   墨と四角い背景はつながっている（墨を上げるときは、四角い背景の上端も同じだけ上げる）。
+   丸はゆっくり時計回りに回る。筆のかすれは頂点より上（最大 55）まで出るので、さらに 70 上まで見せて切れないようにする */
+.sec--works {
+  background: var(--grey);   /* 四角い背景は ::after（墨が描かれてからフェードイン） */
+  --rect-o: 0; --wc: 0;       /* 四角い背景・中身の表示（lower.js で 墨の描画 → 四角い背景 → 中身 の順に 0 → 1） */
+  color: #fff; padding: calc(370 * var(--u) + var(--wgap, 0px)) 0 calc(800 * var(--u));   /* 下は 800 の余白。--wgap：画面が低いときに WHAT WE DO のカードと墨が重ならないよう足す余白（lower.js） */
+  overflow: visible; clip-path: inset(calc(-220 * var(--u)) 0 0 0);      /* 横・下は今まで通り切り、上だけ墨のはみ出しを見せる */
+}
+/* WHAT WE DO との境目に出る細い線を、同じグレーで上から覆う */
+.sec--works::before { content: ""; position: absolute; left: 0; right: 0; top: -3px; height: 5px; background: var(--grey); z-index: 0; pointer-events: none; }
+/* 四角い背景（グレーの余白 110 より下。下端は直線）。墨の丸が描かれてからフェードイン */
+.sec--works::after { content: ""; position: absolute; left: 0; right: 0; top: calc(110 * var(--u) + var(--wgap, 0px)); bottom: 0; background: #2e3439; opacity: var(--rect-o); z-index: 0; pointer-events: none; }   /* グレー一色（縦に長くなってもグラデーションにしない） */
+/* 墨を見せる帯：上端 -220 〜 四角い背景の少し下（120）。丸のうち見えるのはこの帯の中だけ */
+.works-ink {
+  position: absolute; left: 0; right: 0; top: calc(-220 * var(--u) + var(--wgap, 0px)); height: calc(340 * var(--u)); overflow: hidden; pointer-events: none; z-index: 0;
+  /* 描く演出：丸の中心（帯の上端から 2039）を軸に、240° から時計回りに扇形で現す */
+  -webkit-mask-image: conic-gradient(from 240deg at 50% calc(2039 * var(--u)), #000 0deg, #000 var(--wa), transparent calc(var(--wa) + .5deg));
+  mask-image: conic-gradient(from 240deg at 50% calc(2039 * var(--u)), #000 0deg, #000 var(--wa), transparent calc(var(--wa) + .5deg));
+}
+.works-ink.is-drawn { -webkit-mask-image: none; mask-image: none; }
+/* 丸ごとの墨（直径 4064、中心は頂点の 1969 下）。色は四角い背景の上端と同じ */
+.works-ink__disk {
+  position: absolute; left: calc(50% - 2032 * var(--u)); top: calc(7 * var(--u)); width: calc(4064 * var(--u)); height: calc(4064 * var(--u));
+  background: var(--ink-c, #2e3439);   /* NEWS では明るいグレー */
+  -webkit-mask: url(../assets/img/works-disk.webp) center / 100% 100% no-repeat; mask: url(../assets/img/works-disk.webp) center / 100% 100% no-repeat;
+  animation: worksSpin 300s linear infinite; animation-play-state: paused; will-change: transform;
+}
+.works-ink.is-spin .works-ink__disk { animation-play-state: running; }
+/* NEWS：OUR WORKS と同じ墨の丸（明るいグレー）を上端に置く。丸は OUR WORKS の下の余白（800）の中に出る。
+   墨・背景（明るいグレー）・見出し・カードは最初から表示（表示アニメーションなし）。墨のゆっくりした回転だけ動く */
+#news { --ink-c: #e8e9ea; --rect-o: 1; --wc: 1; background: #2e3439; overflow: visible; clip-path: inset(calc(-430 * var(--u)) 0 0 0); }
+/* 背景（明るいグレー）：墨の弧とつながるように、NEWS の上端より 100 上から */
+#news::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: calc(-100 * var(--u)); background: #e8e9ea; opacity: var(--rect-o); z-index: 0; pointer-events: none; }
+#news .works-ink { top: calc(-430 * var(--u)); -webkit-mask-image: none; mask-image: none; }   /* 描く演出なし（最初から表示・回転のみ）。帯：-430 〜 -90（丸の頂点は NEWS の上端より 360 上） */
+#news .container { position: relative; z-index: 1; opacity: var(--wc); }
+@keyframes worksSpin { to { transform: rotate(360deg); } }
+.sec--works .container, .sec--works .rail-wrap { position: relative; z-index: 1; opacity: var(--wc); }   /* 中身：四角い背景が出てから */
+.sec--works .st__title { color: #fff; }
+.sec--works .st__line { background: rgba(255, 255, 255, .9); }
+.sec--works .arrow-link { color: #fff; }
+.works__rings { position: absolute; left: calc(77 * var(--u)); top: calc(285 * var(--u) + var(--wgap, 0px)); opacity: calc(.28 * var(--wc)); pointer-events: none; z-index: 1; }   /* 上の余白（+210）の分だけ下げて元の位置に */
+.works__rings i, .careers__rings i { position: absolute; border-radius: 50%; border: solid #fff; transform: translate(-50%, -50%); }
+.works__rings i:nth-child(1) { width: calc(294 * var(--u)); height: calc(294 * var(--u)); border-width: 1.57px; opacity: .95; background: rgba(255,255,255,.05); }
+.works__rings i:nth-child(2) { width: calc(415.5 * var(--u)); height: calc(415.5 * var(--u)); border-width: 1.27px; opacity: .70; }
+.works__rings i:nth-child(3) { width: calc(552.7 * var(--u)); height: calc(552.7 * var(--u)); border-width: 1.08px; opacity: .50; }
+.works__rings i:nth-child(4) { width: calc(705.6 * var(--u)); height: calc(705.6 * var(--u)); border-width: .98px; opacity: .32; }
+.works__rings i:nth-child(5) { width: calc(874.2 * var(--u)); height: calc(874.2 * var(--u)); border-width: .98px; opacity: .16; }
+.filter { display: flex; flex-wrap: wrap; gap: calc(8 * var(--u)); margin-top: calc(40 * var(--u)); }
+.chip { appearance: none; cursor: pointer; padding: calc(8 * var(--u)) calc(16 * var(--u)); border: 1px solid rgba(255, 255, 255, .4); border-radius: 999px; background: transparent; color: #fff; font: 400 calc(14 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; }
+.chip.is-active { background: #fff; border-color: #fff; color: var(--navy); }
+.rail-wrap { margin-top: 0; display: flow-root; }   /* 背景の層の負の margin が外へ抜けないように */
+.rail-sticky .rail { margin-top: calc(48 * var(--u)); }   /* タブと事例の列の間 */
+/* 横スクロール：rail-wrap の高さは lower.js で「見出し〜事例の列の高さ＋横に送る距離」に。rail-sticky（見出し・タブ・事例の列）が画面の縦の中央で止まる */
+.rail-sticky { position: sticky; top: 0; overflow: visible; z-index: 1; }
+/* 横スクロール中の背景：対象の事例のサムネを画面いっぱいに（層ごと不透明度 0.6・ぼかし 16px）。サムネ同士はクロスフェード */
+.works-bgs { position: sticky; top: 0; z-index: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+.works-bgs img { position: absolute; left: -40px; top: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(16px); }   /* ぼかしの縁が透けないよう、はみ出させて層の端で切る */
+.rail { display: flex; gap: calc(24 * var(--u)); padding: calc(8 * var(--u)) calc(336 * var(--u)) 0; min-height: calc(545.75 * var(--u)); align-items: flex-start; will-change: transform; }
+.work { flex: 0 0 calc(620 * var(--u)); display: flex; flex-direction: column; gap: calc(24 * var(--u)); }
+.work.is-hidden { display: none; }
+.work__visual { height: calc(348.75 * var(--u)); border-radius: 16px; overflow: hidden; background: #dff3f1; }
+.work__visual img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.work__info { display: flex; flex-direction: column; gap: calc(16 * var(--u)); }
+.work__meta { display: flex; flex-wrap: wrap; gap: calc(8 * var(--u)); }
+.tag { padding: 0 calc(16 * var(--u)); border: 1px solid rgba(255, 255, 255, .4); border-radius: 999px; font: 400 calc(12 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: #fff; white-space: nowrap; }
+.work__text { display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
+.work__title { font: 700 calc(24 * var(--u))/1.5 var(--ff-jp); letter-spacing: .015em; color: #fff; }
+.work__client { font: 400 calc(14 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: rgba(255, 255, 255, .8); }
+.rail-ctrl { display: flex; align-items: center; justify-content: center; gap: calc(24 * var(--u)); margin-top: calc(24 * var(--u)); }
+.pager-btn { appearance: none; cursor: pointer; width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, .6); background: rgba(255, 255, 255, .2); color: #fff; font: 400 calc(18 * var(--u))/1.5 "Nunito Sans", sans-serif; display: flex; align-items: center; justify-content: center; padding: 0; }
+.pager-btn:disabled { opacity: .4; cursor: default; }
+.pager__dots { display: flex; align-items: center; gap: calc(12 * var(--u)); min-width: calc(192 * var(--u)); justify-content: center; }
+.pager__dots i { width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, .6); cursor: pointer; }
+.pager__dots i.is-active { width: calc(12 * var(--u)); height: calc(12 * var(--u)); background: #fff; }
+
+/* ---------- 05 NEWS & SEMINAR ---------- */
+.sec--alt { background: #e8e9ea; padding: calc(160 * var(--u)) 0; }   /* #1b2531 10% */
+.activities { display: flex; flex-direction: column; gap: calc(160 * var(--u)); }
+.block { display: flex; flex-direction: column; gap: calc(32 * var(--u)); }
+.cards { display: flex; gap: calc(24 * var(--u)); }
+.acard { flex: 0 0 calc(397 * var(--u)); display: flex; flex-direction: column; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 1px 2px rgba(31, 36, 41, .04), 0 8px 24px rgba(31, 36, 41, .06); }
+.acard--news { height: calc(431 * var(--u)); }
+.acard--seminar { height: calc(481 * var(--u)); }
+.acard__thumb { position: relative; height: calc(224 * var(--u)); flex: none; }
+.acard__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.acard__thumb--logo { background: #f3f4f5; display: flex; align-items: center; justify-content: center; }   /* 白＋#1b2531 5% */
+.acard__thumb--logo img { width: 87%; height: auto; object-fit: contain; }
+.label-status { position: absolute; left: calc(16 * var(--u)); top: calc(16 * var(--u)); height: calc(32 * var(--u)); padding: 0 calc(12 * var(--u)); display: flex; align-items: center; border-radius: 4px; background: rgba(27, 37, 49, .6); color: #fff; font: 700 calc(14 * var(--u))/1.5 var(--ff-jp); }
+.acard__body { flex: 1; display: flex; flex-direction: column; gap: calc(16 * var(--u)); padding: calc(24 * var(--u)); }
+.acard__meta { display: flex; justify-content: flex-end; height: calc(28 * var(--u)); align-items: center; }
+.date { font: 400 calc(12 * var(--u))/1.5 "Nunito Sans", sans-serif; letter-spacing: .01em; color: rgba(27, 37, 49, .6); }
+.acard__title { font: 700 calc(18 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: var(--navy); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; height: 3em; }
+.acard__category { display: flex; gap: calc(8 * var(--u)); }
+.tag2 { height: calc(28 * var(--u)); padding: 0 calc(12 * var(--u)); display: flex; align-items: center; border: 1px solid rgba(27, 37, 49, .2); border-radius: 14px; font: 400 calc(12 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: rgba(27, 37, 49, .8); }
+.tag2--format { color: rgba(27, 37, 49, .6); }
+.acard__grow { flex: 1; }
+.acard__tags { display: flex; gap: calc(8 * var(--u)); padding-top: calc(16 * var(--u)); font: 400 calc(12 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: #00a0dc; }
+
+/* ---------- 06 CAREERS ---------- */
+.sec--careers { height: calc(640 * var(--u)); background: linear-gradient(rgba(27, 37, 49, .8), rgba(27, 37, 49, .8)), #fff; color: #fff; }   /* 白地に #1b2531 80% */
+.careers__photo { position: absolute; inset: 0; background: rgba(255, 255, 255, .4); }   /* 写真差し替え枠 */
+.careers__overlay { position: absolute; inset: 0; opacity: .9; background: linear-gradient(90deg, rgba(27, 37, 49, .92) 0%, rgba(27, 37, 49, .70) 45%, rgba(27, 37, 49, .35) 100%); }   /* Figma の #1b2531 に合わせる */
+.careers__marquee { position: absolute; left: 0; top: calc(48 * var(--u)); width: 100%; overflow: hidden; opacity: .09; pointer-events: none; }
+.careers__track { display: flex; gap: calc(48 * var(--u)); width: max-content; animation: careersMarquee 40s linear infinite; }
+.careers__track span { font: 700 calc(112 * var(--u))/1.5 "Nunito Sans", sans-serif; letter-spacing: .015em; white-space: nowrap; }
+.careers__track.is-paused { animation-play-state: paused; }   /* 画面外では止める（JS で切り替え） */
+@keyframes careersMarquee { to { transform: translateX(calc(-631 * 6 * var(--u))); } }
+.careers__rings { position: absolute; left: calc(1229 * var(--u)); top: calc(320 * var(--u)); opacity: .55; pointer-events: none; }
+.careers__rings i:nth-child(1) { width: calc(276 * var(--u)); height: calc(276 * var(--u)); border-width: 1.47px; opacity: .95; background: rgba(255,255,255,.05); }
+.careers__rings i:nth-child(2) { width: calc(390 * var(--u)); height: calc(390 * var(--u)); border-width: 1.2px; opacity: .70; }
+.careers__rings i:nth-child(3) { width: calc(519 * var(--u)); height: calc(519 * var(--u)); border-width: 1.01px; opacity: .50; }
+.careers__rings i:nth-child(4) { width: calc(662 * var(--u)); height: calc(662 * var(--u)); border-width: .92px; opacity: .32; }
+.careers__rings i:nth-child(5) { width: calc(821 * var(--u)); height: calc(821 * var(--u)); border-width: .92px; opacity: .16; }
+.careers__arc { position: absolute; left: calc(1333 * var(--u)); top: calc(-103 * var(--u)); width: calc(846 * var(--u)); height: calc(846 * var(--u)); opacity: .95; pointer-events: none; }
+.careers__left { position: absolute; left: calc(336 * var(--u)); top: calc(219 * var(--u)); display: flex; flex-direction: column; gap: calc(24 * var(--u)); }
+.careers__title { font: 300 calc(144 * var(--u))/1.5 "Nunito Sans", sans-serif; color: #fff; }
+.careers__jp { font: 700 calc(14 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: #00a0dc; }
+.careers__left { gap: 0; }
+.careers__title { height: calc(216 * var(--u)); }
+.careers__jp { margin-top: calc(24 * var(--u)) !important; }
+.careers__right { position: absolute; left: calc(1079 * var(--u)); top: calc(228 * var(--u)); width: calc(497 * var(--u)); display: flex; flex-direction: column; gap: calc(16 * var(--u)); }
+.careers__copy { font: 700 calc(30 * var(--u))/1.5 var(--ff-jp); letter-spacing: .015em; }
+.careers__text { font: 400 calc(14 * var(--u))/1.8 var(--ff-jp); letter-spacing: .01em; color: rgba(255, 255, 255, .8); }
+.careers__cta { margin-top: calc(16 * var(--u)); display: inline-flex; align-self: flex-start; align-items: center; gap: calc(16 * var(--u)); font: 700 calc(14 * var(--u))/1.5 "Nunito Sans", sans-serif; letter-spacing: .01em; }
+.arrow-circle--lg { width: calc(64 * var(--u)); height: calc(64 * var(--u)); border-color: rgba(255, 255, 255, .6); }
+
+/* ---------- フッター ---------- */
+.site-footer { position: relative; background: #d1d3d6; padding: calc(96 * var(--u)) 0 calc(32 * var(--u)); color: var(--navy); }   /* #1b2531 20% */
+.site-footer__line { position: absolute; left: 0; top: 0; width: 100%; height: 2px; opacity: .9; background: linear-gradient(90deg, #00c8f0, #00a0dc 50%, #0088e0); }
+.site-footer .container { display: flex; flex-direction: column; gap: calc(64 * var(--u)); }
+.site-footer__top { display: flex; gap: calc(48 * var(--u)); }
+.site-footer__brand { width: calc(397 * var(--u)); display: flex; flex-direction: column; gap: calc(24 * var(--u)); }
+.site-footer__logo { width: calc(133 * var(--u)); height: auto; display: block; }
+.site-footer__address { font: 400 calc(14 * var(--u))/1.8 var(--ff-jp); letter-spacing: .01em; color: rgba(27, 37, 49, .8); }
+.pmark { display: flex; align-items: center; gap: calc(16 * var(--u)); }
+.pmark__logo { width: calc(56 * var(--u)); height: calc(56 * var(--u)); border: 1px solid rgba(27, 37, 49, .8); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: rgba(27, 37, 49, .8); font-family: "Nunito Sans", sans-serif; font-weight: 700; line-height: 1.5; letter-spacing: .01em; }
+.pmark__logo b { font-size: calc(22 * var(--u)); line-height: 1.5; margin-top: calc(-4 * var(--u)); }
+.pmark__logo small { font-size: calc(8 * var(--u)); line-height: 1.5; margin-top: calc(-6 * var(--u)); }
+.pmark__text { font: 400 calc(12 * var(--u))/1.8 var(--ff-jp); letter-spacing: .01em; color: rgba(27, 37, 49, .6); }
+.fnav { display: flex; gap: calc(32 * var(--u)); }
+.fnav__col { width: calc(177 * var(--u)); display: flex; flex-direction: column; gap: calc(16 * var(--u)); }
+.fnav__head { font: 700 calc(12 * var(--u))/1.5 "Nunito Sans", sans-serif; letter-spacing: .01em; color: #00a0dc; }
+.fnav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
+.fnav a { font: 400 calc(14 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: rgba(27, 37, 49, .8); }
+.site-footer__bottom { display: flex; justify-content: space-between; align-items: flex-end; padding-top: calc(24 * var(--u)); border-top: 1px solid rgba(27, 37, 49, .2); }
+.legal { display: flex; gap: calc(24 * var(--u)); }
+.legal a, .site-footer .copy { font: 400 calc(12 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: rgba(27, 37, 49, .6); }
+
+.scroll-ease { height: 34vh; }
+/* ヘッダー：背景が白くなったとき（--hbg 0→1）に中身を上下中央へ視覚補正（ロゴは「X」の分だけ下げて GREE の文字を中央に） */
+.hdr__logo { translate: 0 calc(var(--hbg, 0) * 11 * var(--u)); }
+.hdr__nav  { translate: 0 calc(var(--hbg, 0) * 8 * var(--u)); }
+.btn       { translate: 0 calc(var(--hbg, 0) * 3.3 * var(--u)); }

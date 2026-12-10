@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GREE X Hero Motion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;500&family=Nunito+Sans:wght@300;400;600;700&family=Roboto+Condensed:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script>try{if(sessionStorage.getItem("hero-resize")==="1")document.documentElement.classList.add("is-reloading");}catch(e){}</script>
+</head>
+<body>
+
+<!-- 写真エリアのマスクは CSS（画像・グラデーション）で指定：GPU で合成でき、毎フレームの描き直しが起きない -->
+
+<div class="stage" id="stage">
+  <!-- 背景色 -->
+  <div class="bg" id="bg"></div>
+
+  <!-- 筆リング（カードの外：青） -->
+  <div class="ring ring--page" id="ringPage" aria-hidden="true">
+    <div class="brush"><div class="band"></div></div>
+  </div>
+
+  <!-- ===== HERO カード（全画面レイヤーを clip-path でカード形に切り抜き） ===== -->
+  <div class="hero-shadow" id="heroShadow" aria-hidden="true"></div>
+  <div class="card-wrap" id="cardWrap">
+    <!-- カードの影：影の形（角丸の四角）だけを描く。以前は中身ごと drop-shadow を掛けていたため、中が動くたびに画面全体の影を計算し直していた -->
+    <div class="card-shadow" id="cardShadow" aria-hidden="true"></div>
+    <div class="card" id="card">
+      <!-- 左の円：白い筆（右の円の下のレイヤー。写真の切り抜きと同じ墨・同じ回転） -->
+      <div class="ring-left" id="ringLeft" aria-hidden="true"><div class="ring-left__ink"></div></div>
+
+      <!-- カード内の筆（写真の下：水色ベタ） -->
+      <div class="ring ring--in" aria-hidden="true">
+        <div class="brush"><div class="band"></div></div>
+      </div>
+
+      <!-- WHO：左の白い筆 -->
+      <div class="ring ring--white" id="ringWhite" aria-hidden="true">
+        <div class="brush"></div>
+      </div>
+
+      <!-- 写真の 3 層（下の層・上の層の止まった部分・上の層の回る墨） -->
+      <div class="card__photos" id="cardPhotos">
+      <!-- 写真エリア（Figma「mask / 墨で切り抜き」）：左の矩形＋内側の円（#photo・止まったまま）と、回る墨（#photoInk・#photo の中身を JS で複製）の 2 枚で構成 -->
+      <div class="photo photo--static" id="photo">
+        <!-- 画像のみ：スクロールでカードの枠が広がるときに一緒に拡大（切れが見えないように） -->
+        <div class="photo__media" id="photoMedia">
+        <div class="slide slide--strips is-active" id="slideStrips">
+          <img class="strip" src="assets/img/hero-c1-up-5.webp" style="--x:-488;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-2.webp" style="--x:-155;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-3.webp" style="--x:178;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-4.webp" style="--x:511;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-1.webp" style="--x:844;--w:884" alt="">
+          <!-- 以降は 1〜5 の繰り返し -->
+          <img class="strip" src="assets/img/hero-c1-up-5.webp" style="--x:1177;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-2.webp" style="--x:1510;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-3.webp" style="--x:1843;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-4.webp" style="--x:2176;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-up-1.webp" style="--x:2509;--w:884" alt="">
+        </div>
+        <img class="slide" src="assets/img/hero-slide-metaverse.jpg" alt="">
+        <img class="slide" src="assets/img/hero-slide-axeff.jpg" alt="">
+        <img class="slide" src="assets/img/hero-slide-seminar.jpg" alt="">
+        </div>
+        <!-- 写真に重なる筆（写真エリアの中でカラー合成 + 通常25%） -->
+        <div class="ring ring--in ring--tint ring--color" aria-hidden="true"><div class="brush"></div></div>
+        <div class="ring ring--in ring--tint ring--half" aria-hidden="true"><div class="brush"></div></div>
+      </div>
+      <div class="photo photo--ink" id="photoInk" aria-hidden="true"><div class="photo__spin"><div class="photo__unspin"><div class="photo__page"></div></div></div></div>
+      <!-- カルーセル1枚目の墨だけの層（21〜25 の下の層の上に重ねる・墨のマスクのみ）。1枚目以外の表示中は描かない -->
+      <div class="photo photo--base" id="photoBase" aria-hidden="true">
+        <!-- 墨のマスクごと回す（.photo__spin）→ 中身は逆回転で止める（.photo__unspin）→ ページ座標（.photo__page） -->
+        <div class="photo__spin"><div class="photo__unspin"><div class="photo__page">
+        <div class="photo__media" id="photoMediaBase">
+        <div class="slide slide--strips is-active" id="slideStripsBase">
+          <img class="strip" src="assets/img/hero-c1-low-5.webp" style="--x:-488;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-2.webp" style="--x:-155;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-3.webp" style="--x:178;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-4.webp" style="--x:511;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-1.webp" style="--x:844;--w:884" alt="">
+          <!-- 以降は 1〜5 の繰り返し -->
+          <img class="strip" src="assets/img/hero-c1-low-5.webp" style="--x:1177;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-2.webp" style="--x:1510;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-3.webp" style="--x:1843;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-4.webp" style="--x:2176;--w:884" alt="">
+          <img class="strip" src="assets/img/hero-c1-low-1.webp" style="--x:2509;--w:884" alt="">
+        </div>
+        </div>
+        <!-- 上の層と同じ筆の色合成（上下で色味をそろえる） -->
+        <div class="ring ring--in ring--tint ring--color" aria-hidden="true"><div class="brush"></div></div>
+        <div class="ring ring--in ring--tint ring--half" aria-hidden="true"><div class="brush"></div></div>
+        </div></div></div>
+      </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="hero-dots" id="heroDots" aria-hidden="true"><i class="is-active"></i><i></i><i></i><i></i></div>
+  <h1 class="hero-title" id="heroTitle"><span>EMPOWER</span><span>SOCIETY</span></h1>
+  <p class="hero-lead" id="heroLead">
+    <span class="l1">社会の<b>可能性</b>を、</span>
+    <span class="l2">つくり続ける。</span>
+  </p>
+  <div class="scroll-cue" id="scrollCue" aria-hidden="true"><span class="mouse"></span><span class="line"></span></div>
+
+  <!-- ===== WHO WE ARE ===== -->
+  <section class="who" id="who" aria-label="WHO WE ARE">
+    <div class="sec-head">
+      <h2 class="sec-title">WHO WE ARE</h2>
+      <a class="more" href="#">more<i></i></a>
+    </div>
+    <div class="who__row who__row--1">
+      <p class="label">OUR PHILOSOPHY</p>
+      <div class="who__content">
+        <p class="who__lead"><span class="big">人</span>は、<br>すべての価値を生み出す中心であり、<br>すべての価値が向かう先でもある</p>
+        <p class="who__body">人を深く理解し、その本質に応える行動が、<br>信頼を築き、持続的な成果を生む。<br>私たちはこの考えのもと、体験設計とAI駆動開発を組み合わせて、<br>お客様の事業の成果に責任を持ちます。</p>
+        <span class="who__rule"></span>
+      </div>
+    </div>
+    <div class="who__row who__row--2">
+      <p class="label">GREE HOLDINGS GROUP</p>
+      <div class="who__content">
+        <p class="who__sub">グリーホールディングス株式会社の100%子会社です</p>
+        <p class="who__body who__body--s">数千万人規模のインターネットサービスを運営してきたグループの、<br>体験設計と技術の知見を、お客様の事業に活かしています。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== WHAT WE DO ===== -->
+  <div class="dark" id="dark" aria-hidden="true">
+    <div class="dark__rings" id="darkRings">
+      <div class="sumi sumi--red"><div class="brush"></div></div>
+      <div class="sumi sumi--blue"><div class="brush"></div></div>
+    </div>
+  </div>
+  <section class="what" id="what" aria-label="WHAT WE DO">
+    <div class="sec-head">
+      <h2 class="sec-title">WHAT WE DO</h2>
+      <a class="more" href="#">more<i></i></a>
+    </div>
+    <a class="what__main" href="#">
+      <span class="what__name">DX CONSULTING<small>DXコンサルティング</small></span>
+      <span class="what__desc">新しい事業やプロダクトの構想を、使われ続けるサービスとして形にします。<br>KPIをお客様と決めたうえで、戦略づくりから開発、リリース後の改善まで、<br>一気通貫で支援します。</span>
+      <span class="what__more">more<i></i></span>
+    </a>
+    <div class="what__row">
+      <a class="what__sub" href="#"><span>MARKETING CONSULTING</span><small>マーケティングコンサルティング</small><em>more<i></i></em></a>
+      <a class="what__sub" href="#"><span>CX CONSULTING</span><small>CXコンサルティング</small><em>more<i></i></em></a>
+    </div>
+  </section>
+
+</div>
+
+<!-- 左下のセクション名・右のインデックス（画面に固定。下部セクションより手前） -->
+<div class="fixed-ui">
+  <!-- 左下のセクションラベル -->
+  <!-- Figma「tsec__side」：左下のセクション名（固定） -->
+  <i class="tsec-tick" id="sideTick" aria-hidden="true"></i>
+  <p class="tsec-side" id="sideTop" aria-hidden="true">01 TOP</p>
+  <p class="tsec-side" id="sideWho" aria-hidden="true">02 WHO WE ARE</p>
+  <p class="tsec-side" id="sideWhat" aria-hidden="true">03 WHAT WE DO</p>
+  <p class="tsec-side" id="sideWorks" aria-hidden="true">04 OUR WORKS</p>
+  <p class="tsec-side" id="sideNews" aria-hidden="true">05 NEWS &amp; SEMINAR</p>
+  <p class="tsec-side" id="sideCareers" aria-hidden="true">06 CAREERS</p>
+  <!-- 右のインデックス -->
+  <ul class="index" id="index" aria-hidden="true"><li class="on"></li><li></li><li></li><li></li><li></li><li></li><li></li></ul>
+</div>
+
+<!-- ヘッダー -->
+<header class="hdr" id="hdr">
+ <div class="hdr__in" id="hdrIn">
+  <a class="hdr__logo" href="#"><img src="assets/img/logo.svg" alt="グリーエックス株式会社"></a>
+  <nav class="hdr__nav">
+    <a href="#">Business<small>事業内容</small></a>
+    <a href="#">Work<small>事例</small></a>
+    <a href="#">Contents<small>コンテンツ</small></a>
+    <a href="#">Company<small>会社情報</small></a>
+    <a href="#">News<small>ニュース</small></a>
+    <a href="#">Careers<small>採用情報</small></a>
+  </nav>
+  <a class="btn btn--line" href="#">Download</a>
+  <a class="btn btn--dark" href="#">Contact</a>
+ </div>
+</header>
+
+<div class="cursor" id="cursor" aria-hidden="true"></div>
+
+<!-- 画面サイズ変更時のローディング -->
+<div class="loader" id="loader" aria-hidden="true"><span class="loader__ring"></span></div>
+
+<!-- スクロール量（演出の尺） -->
+<div class="scroll-space" id="scrollSpace"></div>
+<div class="scroll-ease" id="scrollEase" aria-hidden="true"></div>   <!-- WHAT WE DO 完成後：40vh 止まる＋80vh で通常のスクロールへ（差し引き 40vh） -->
+
+<!-- ===== トップページ下部（Figma「GREE X / TOP — 1920」：Our Works 以降） ===== -->
+<main class="lower" id="lower">
+  <!-- 04 OUR WORKS -->
+  <section class="sec sec--works" id="works" data-side="sideWorks" data-dark="1" data-idx="3">
+    <!-- 上端の墨（sumi.ai の丸の上側の弧）：WHAT WE DO 完成後の待ち（5%）に入ったら 240° から時計回りに描かれる -->
+    <div class="works-ink" aria-hidden="true"><div class="works-ink__disk"></div></div>
+    <div class="works__rings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <!-- 横スクロール：rail-wrap の高さ＝横に送る距離。rail-sticky（見出し・タブ・事例の列）が画面の縦の中央で止まり、縦スクロールに合わせて rail が横に動く -->
+    <div class="rail-wrap"><div class="rail-sticky">
+      <div class="container">
+        <div class="st-row">
+          <div class="st"><h2 class="st__title">OUR WORKS</h2><div class="st__line"><i class="st__bar"></i></div></div>
+          <a class="arrow-link" href="#">View All<span class="arrow-circle">→</span></a>
+        </div>
+        <div class="filter" id="worksFilter">
+          <button class="chip is-active" type="button" data-tag="">すべて</button>
+          <button class="chip" type="button" data-tag="新規事業・プロダクト開発">新規事業・プロダクト開発</button>
+          <button class="chip" type="button" data-tag="AI活用">AI活用</button>
+          <button class="chip" type="button" data-tag="システム刷新・開発体制">システム刷新・開発体制</button>
+          <button class="chip" type="button" data-tag="UI/UXデザイン">UI/UXデザイン</button>
+          <button class="chip" type="button" data-tag="データ活用">データ活用</button>
+          <button class="chip" type="button" data-tag="マーケティング・グロース">マーケティング・グロース</button>
+          <button class="chip" type="button" data-tag="CX改善">CX改善</button>
+        </div>
+      </div>
+      <div class="rail" id="worksRail">
+        <a class="work" href="#" data-tags="新規事業・プロダクト開発|AI活用">
+          <div class="work__visual"><img src="assets/img/work-01.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">新規事業・プロダクト開発</span><span class="tag">AI活用</span></div><div class="work__text"><p class="work__title">資格試験の問題作成をAIで効率化し、3ヶ月で本番リリース</p><p class="work__client">株式会社フォーサイト</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="データ活用|システム刷新・開発体制">
+          <div class="work__visual"><img src="assets/img/work-02.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">データ活用</span><span class="tag">システム刷新・開発体制</span></div><div class="work__text"><p class="work__title">分散した顧客データを統合</p><p class="work__client">東建コーポレーション株式会社</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="システム刷新・開発体制">
+          <div class="work__visual"><img src="assets/img/work-03.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">システム刷新・開発体制</span></div><div class="work__text"><p class="work__title">SES中心の開発体制を、AI駆動開発の体制へ移行</p><p class="work__client">スパイダープラス株式会社</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="システム刷新・開発体制|AI活用">
+          <div class="work__visual"><img src="assets/img/work-04.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">システム刷新・開発体制</span><span class="tag">AI活用</span></div><div class="work__text"><p class="work__title">AI駆動開発で、基幹システムの刷新を推進</p><p class="work__client">オークスモビリティ（旧SOMPOオークス）</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="AI活用">
+          <div class="work__visual"><img src="assets/img/work-05.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">AI活用</span></div><div class="work__text"><p class="work__title">M&amp;Aの買手候補リストをAIで自動作成し、営業の質をそろえる</p><p class="work__client">株式会社 M Plants Consulting</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="AI活用|新規事業・プロダクト開発|UI/UXデザイン">
+          <div class="work__visual"><img src="assets/img/work-06.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">AI活用</span><span class="tag">新規事業・プロダクト開発</span><span class="tag">UI/UXデザイン</span></div><div class="work__text"><p class="work__title">ホテルのAR体験と、社長のAIチャットボットを企画・開発</p><p class="work__client">株式会社西武ホールディングス</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="新規事業・プロダクト開発|マーケティング・グロース">
+          <div class="work__visual"><img src="assets/img/work-01.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">新規事業・プロダクト開発</span><span class="tag">マーケティング・グロース</span></div><div class="work__text"><p class="work__title">漫画配信サービス「ヤンマガWeb」の立ち上げから成長までを6年間支援</p><p class="work__client">株式会社講談社</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="マーケティング・グロース|データ活用">
+          <div class="work__visual"><img src="assets/img/work-02.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">マーケティング・グロース</span><span class="tag">データ活用</span></div><div class="work__text"><p class="work__title">広告運用からデータ活用まで、7年にわたりデジタルマーケティングを支援</p><p class="work__client">株式会社ZIPAIR Tokyo</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="データ活用">
+          <div class="work__visual"><img src="assets/img/work-03.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">データ活用</span></div><div class="work__text"><p class="work__title">空港ごとに形式の異なるデータを統合し、KPIダッシュボードを構築</p><p class="work__client">日本航空株式会社（空港業務部）</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="新規事業・プロダクト開発|UI/UXデザイン">
+          <div class="work__visual"><img src="assets/img/work-04.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">新規事業・プロダクト開発</span><span class="tag">UI/UXデザイン</span></div><div class="work__text"><p class="work__title">学校と卒業生をつなぐプラットフォーム「卒ナビ」をゼロから構築</p><p class="work__client">株式会社エデュケーショナルネットワーク</p></div></div>
+        </a>
+        <!-- 仮：12件にするため 1・2件目を複製 -->
+        <a class="work" href="#" data-tags="新規事業・プロダクト開発|AI活用">
+          <div class="work__visual"><img src="assets/img/work-05.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">新規事業・プロダクト開発</span><span class="tag">AI活用</span></div><div class="work__text"><p class="work__title">資格試験の問題作成をAIで効率化し、3ヶ月で本番リリース</p><p class="work__client">株式会社フォーサイト</p></div></div>
+        </a>
+        <a class="work" href="#" data-tags="データ活用|システム刷新・開発体制">
+          <div class="work__visual"><img src="assets/img/work-06.webp" alt="" loading="lazy"></div>
+          <div class="work__info"><div class="work__meta"><span class="tag">データ活用</span><span class="tag">システム刷新・開発体制</span></div><div class="work__text"><p class="work__title">分散した顧客データを統合</p><p class="work__client">東建コーポレーション株式会社</p></div></div>
+        </a>
+      </div>
+    </div></div>
+  </section>
+
+  <!-- 05 NEWS & SEMINAR -->
+  <section class="sec sec--alt" id="news" data-side="sideNews" data-idx="4">
+    <!-- 上端の墨（OUR WORKS と同じ丸・明るいグレー）：画面に入ったら 240° から時計回りに描かれる -->
+    <div class="works-ink" aria-hidden="true"><div class="works-ink__disk"></div></div>
+    <div class="container activities">
+      <div class="block">
+      <div class="st-row">
+        <div class="st"><h2 class="st__title">NEWS</h2><div class="st__line"><i class="st__bar"></i></div></div>
+        <a class="arrow-link" href="#">View All<span class="arrow-circle">→</span></a>
+      </div>
+        <div class="cards">
+          <a class="acard acard--news" href="#"><div class="acard__thumb acard__thumb--logo"><img src="assets/img/logo.svg" alt=""></div>
+            <div class="acard__body"><div class="acard__meta"><span class="date">2026.09.25</span></div><p class="acard__title">グリーエックス、AXソリューション「Axeff AI」の提供を開始</p><div class="acard__category"><span class="tag2">プレスリリース</span></div></div></a>
+          <a class="acard acard--news" href="#"><div class="acard__thumb acard__thumb--logo"><img src="assets/img/logo.svg" alt=""></div>
+            <div class="acard__body"><div class="acard__meta"><span class="date">2026.08.10</span></div><p class="acard__title">「スマートフォンメディア＆おでかけ 定点調査2026」動画サブスク視聴が拡大、SNS利用率は8割到達</p><div class="acard__category"><span class="tag2">調査・レポート</span></div></div></a>
+          <a class="acard acard--news" href="#"><div class="acard__thumb acard__thumb--logo"><img src="assets/img/logo.svg" alt=""></div>
+            <div class="acard__body"><div class="acard__meta"><span class="date">2026.07.15</span></div><p class="acard__title">グリーエックス、Google Cloud Next Tokyo に登壇</p><div class="acard__category"><span class="tag2">イベント</span></div></div></a>
+        </div>
+      </div>
+      <div class="block">
+      <div class="st-row">
+        <div class="st"><h2 class="st__title">SEMINAR</h2><div class="st__line"><i class="st__bar"></i></div></div>
+        <a class="arrow-link" href="#">View All<span class="arrow-circle">→</span></a>
+      </div>
+        <div class="cards">
+          <a class="acard acard--seminar" href="#"><div class="acard__thumb"><img src="assets/img/event.webp" alt="" loading="lazy"><span class="label-status">開催終了</span></div>
+            <div class="acard__body"><div class="acard__meta"><span class="date">2026.11.20（金）</span></div><p class="acard__title">コクヨとグリーエックスが語る！新規事業とAI活用のヒミツ ー マーケティングからバックオフィスまで</p><div class="acard__category"><span class="tag2 tag2--format">会場開催</span></div><div class="acard__grow"></div><div class="acard__tags"><span>#新規事業</span><span>#AI活用</span><span>#共催</span></div></div></a>
+          <a class="acard acard--seminar" href="#"><div class="acard__thumb"><img src="assets/img/event.webp" alt="" loading="lazy"><span class="label-status">開催終了</span></div>
+            <div class="acard__body"><div class="acard__meta"><span class="date">2026.10.29（木）</span></div><p class="acard__title">新規事業のリアルを語り尽くす ー アイデアで終わる事業と立ち上がる事業の分岐点</p><div class="acard__category"><span class="tag2 tag2--format">会場開催</span></div><div class="acard__grow"></div><div class="acard__tags"><span>#新規事業</span><span>#社内起案</span><span>#共催</span></div></div></a>
+          <a class="acard acard--seminar" href="#"><div class="acard__thumb"><img src="assets/img/event.webp" alt="" loading="lazy"><span class="label-status">開催終了</span></div>
+            <div class="acard__body"><div class="acard__meta"><span class="date">2026.09.29（火）</span></div><p class="acard__title">使うほど高くなる業務システムから、どう抜けるか ― AI駆動開発によるシステム移管の実践</p><div class="acard__category"><span class="tag2 tag2--format">オンライン</span></div><div class="acard__grow"></div><div class="acard__tags"><span>#Twin Build</span><span>#システム刷新</span><span>#AI駆動開発</span></div></div></a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 CAREERS -->
+  <section class="sec sec--careers" id="careers" data-side="sideCareers" data-dark="1" data-idx="5">
+    <div class="careers__photo" aria-hidden="true"></div>
+    <div class="careers__overlay" aria-hidden="true"></div>
+    <div class="careers__marquee" aria-hidden="true"><div class="careers__track"><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span><span>JOIN US —</span></div></div>
+    <div class="careers__rings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <svg class="careers__arc" aria-hidden="true" viewBox="0 0 846 846"><defs><linearGradient id="careersArc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fd0f5"/><stop offset=".55" stop-color="#4fa3ea"/><stop offset="1" stop-color="#4a74d6"/></linearGradient></defs>
+      <path d="M423 33.5 A389.5 389.5 0 0 0 423 812.5" fill="none" stroke="url(#careersArc)" stroke-width="28.78"/></svg>
+    <div class="careers__left"><p class="careers__title">CAREERS</p><p class="careers__jp">採用情報</p></div>
+    <div class="careers__right">
+      <p class="careers__copy">職種を越えて、<br>ひとつのチームで事業をつくる</p>
+      <p class="careers__text">世の中を変えるための仲間を探しています。グリーエックスでの働き方やカルチャーをご紹介します。</p>
+      <a class="careers__cta" href="#">CAREER SITE<span class="arrow-circle arrow-circle--lg">→</span></a>
+    </div>
+  </section>
+
+  <!-- フッター -->
+  <footer class="site-footer sec-footer" data-side="sideCareers" data-idx="6">
+    <i class="site-footer__line" aria-hidden="true"></i>
+    <div class="container">
+      <div class="site-footer__top">
+        <div class="site-footer__brand">
+          <img class="site-footer__logo" src="assets/img/logo.svg" alt="グリーエックス株式会社">
+          <p class="site-footer__address">グリーエックス株式会社<br>〒106-0032 東京都港区六本木6-11-1<br>六本木ヒルズゲートタワー</p>
+          <div class="pmark"><span class="pmark__logo"><b>P</b><small>MARK</small></span><p class="pmark__text">プライバシーマーク<br>登録番号 第XXXXXXXX(XX)号</p></div>
+        </div>
+        <nav class="fnav">
+          <div class="fnav__col"><p class="fnav__head">SERVICES</p><ul><li><a href="#">DX/AXコンサルティング</a></li><li><a href="#">マーケティングコンサルティング</a></li><li><a href="#">CXコンサルティング</a></li><li><a href="#">事例</a></li></ul></div>
+          <div class="fnav__col"><p class="fnav__head">RESOURCES</p><ul><li><a href="#">ナレッジ</a></li><li><a href="#">資料ダウンロード</a></li><li><a href="#">セミナー</a></li><li><a href="#">ニュース</a></li></ul></div>
+          <div class="fnav__col"><p class="fnav__head">COMPANY</p><ul><li><a href="#">会社情報</a></li><li><a href="#">採用情報</a></li><li><a href="#">技術ブログ ↗</a></li><li><a href="#">note ↗</a></li></ul></div>
+          <div class="fnav__col"><p class="fnav__head">CONTACT</p><ul><li><a href="#">お問い合わせ</a></li><li><a href="#">資料ダウンロード</a></li></ul></div>
+        </nav>
+      </div>
+      <div class="site-footer__bottom">
+        <div class="legal"><a href="#">プライバシーポリシー</a><a href="#">ハラスメントポリシー</a><a href="#">特定商取引法に基づく表記</a></div>
+        <p class="copy">© グリーエックス株式会社</p>
+      </div>
+    </div>
+  </footer>
+</main>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/ScrollTrigger.min.js"></script>
+<script src="vendor/ScrollToPlugin.min.js"></script>
+<script src="js/main.js"></script>
+<script src="js/lower.js"></script>
+</body>
+</html>
