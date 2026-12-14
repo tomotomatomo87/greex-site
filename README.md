@@ -8,8 +8,11 @@
 ```
 index.html        ページ本体
 css/style.css     スタイル（サイズは 1920px 幅基準の単位 --u）
+js/motion.js      全ページ共通のモーション部品（window.GXMotion）
 js/main.js        FV〜WHAT WE DO：ローダー、カルーセル、筆の回転、スクロール演出
-js/lower.js       OUR WORKS 以降：墨の背景、横スクロール、NEWS / SEMINAR
+js/lower.js       OUR WORKS 以降：墨の背景、横スクロール、NEWS / SEMINAR、CAREERS
+js/gate.js        閲覧用パスワード画面（確認用の簡易なもの。本番の認証ではありません）
+MOTION.md         モーション仕様書（基本値、部品の使い方、スクロールの区間、軽さの決まり）
 vendor/           GSAP 3（gsap / ScrollTrigger / ScrollToPlugin）
 assets/img/       画像（カルーセル、墨のマスク、事例サムネなど）
 assets/fonts/     Oswald（英字見出し）

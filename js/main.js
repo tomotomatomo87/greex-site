@@ -9,17 +9,14 @@
   "use strict";
   gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
 
-  var EASE = "sine.inOut";   // 仮のイージング（AE のイージーイーズ相当）
+  var M = window.GXMotion;   // 共通のモーション部品（js/motion.js・MOTION.md）
+  var EASE = M.EASE.base;    // 標準のイージング（AE のイージーイーズ相当）
 
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
-  var _U = window.innerWidth / 1920;
-  var U = function () { return _U; };   // 軽量化：毎回 innerWidth を読まない
-  window.addEventListener("resize", function () { _U = window.innerWidth / 1920; });
-  var u = function (n) { return function () { return n * U(); }; };
-  var px = function (n) { return function () { return n * U() + "px"; }; };
+  var U = M.U, u = M.u, px = M.px;   // 1920 基準の倍率（CSS の --u と同じ）
   var root = document.documentElement;
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var reduce = M.reduce;
   var DEMO = new URLSearchParams(location.search).has("demo") || location.hash === "#demo";
 
   // リロードしたら必ずページトップから表示（ブラウザ・ScrollTrigger のスクロール位置の復元を止める）
@@ -155,9 +152,12 @@
       var st = starts[i % N];
       var wrapX = WRAP_FROM + (WRAP_TO - WRAP_FROM) * Math.max(0, st - WRAP_DELAY) / WRAP_DUR;
       var shift = Math.max(0, ox - (cx + wrapX));   // 右端 → 所定の位置
+      if (!shift) { tl.set(el, { x: 0, y: 0, force3D: false }, at); return; }   // もう所定の位置にある写真は動かさない
+      // force3D: false … 写真 1 枚ごとに GPU のレイヤーを作らない（3 層×10 枚が一度にレイヤー化すると GPU のメモリが足りなくなり、
+      // 他の要素の描画が一瞬消える＝瞬きの原因になる）。帯（.strips-track）のレイヤーの中で動かす
       tl.fromTo(el,
-        { x: u(shift), y: 0 },
-        { x: 0, y: 0, duration: 0.405, ease: "power3.out" }, at + st);   // 各 0.405 秒・最初速く最後に減速
+        { x: u(shift), y: 0, force3D: false },
+        { x: 0, y: 0, duration: 0.405, ease: "power3.out", force3D: false }, at + st);   // 各 0.405 秒・最初速く最後に減速
     });
     // 帯全体が左へ流れる（AE: MV_ani「1」Position 3.27→10.92s）
     tl.fromTo(stripTracks, { x: u(WRAP_FROM) }, { x: u(WRAP_TO), duration: WRAP_DUR, ease: "none", overwrite: "auto" }, at + WRAP_DELAY);   // 前の流れが残っていたら止めて上書き
@@ -180,7 +180,7 @@
       gsap.killTweensOf(allSlides, "clipPath");
       gsap.killTweensOf(stripTracks, "x");
       allSlides.forEach(function (s) { if (next.indexOf(s) < 0 && (!prev || prev.indexOf(s) < 0)) gsap.set(s, { clipPath: HIDE }); });
-      gsap.set(strips, { x: 0, y: 0 }); gsap.set(stripTracks, { x: u(WRAP_FROM) });
+      gsap.set(strips, { x: 0, y: 0, force3D: false }); gsap.set(stripTracks, { x: u(WRAP_FROM) });
       if (baseClips.length) { gsap.killTweensOf(baseClips, "clipPath"); gsap.fromTo(baseClips, { clipPath: HIDE }, { clipPath: SHOW, duration: 0.53, ease: EASE }); }   // 墨だけの層も一緒にワイプで出す
       // 前のスライドは左側だけ残して同時に消す
       if (prev) gsap.fromTo(prev, { clipPath: SHOW }, { clipPath: "inset(0% 100% 0% 0%)", duration: 0.53, ease: EASE,
@@ -346,33 +346,15 @@
     }, 400);
   });
 
-  // 最初の読み込み：ローディングを表示し、ページ・書体・画像（OUR WORKS のサムネも含む全部）が読み込み終わってから消して開始。
-  // 回線が遅くても待ちすぎないよう、最長 10 秒で開始する
-  function assetsReady() {
-    var imgs = Array.prototype.slice.call(document.images);
-    imgs.forEach(function (img) { img.loading = "eager"; });
-    var waits = imgs.map(function (img) {
-      return (img.decode ? img.decode() : new Promise(function (r) { if (img.complete) r(); else img.onload = img.onerror = r; })).catch(function () {});
-    });
-    if (document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
-    var pageLoaded = new Promise(function (r) { if (document.readyState === "complete") r(); else window.addEventListener("load", r); });
-    waits.push(pageLoaded);
-    // 進み具合：読み込み終わった数 ÷ 全体の数 をバーに反映
-    var done = 0, total = waits.length;
-    waits.forEach(function (w) { w.then(function () { done++; loader.style.setProperty("--lp", (done / total).toFixed(3)); }); });
-    var all = Promise.all(waits).then(function () {
-      loader.style.setProperty("--lp", "1");
-      return new Promise(function (r) { setTimeout(r, 350); });   // バーが伸びきるのを見せてから
-    });
-    return Promise.race([all, new Promise(function (r) { setTimeout(r, 10000); })]);
-  }
+  // 最初の読み込み：ローディングを表示し、ページ・書体・画像（全部）が読み込み終わってから消して開始（最長 10 秒）
+  function assetsReady() { return M.assetsReady(loader); }
   function play() {
     loader.classList.remove("is-show"); document.documentElement.classList.remove("is-reloading");
     document.documentElement.classList.add("is-loaded");
     if (reduce) { intro.progress(1); return; }
     gsap.delayedCall(0.4, function () { intro.play(0); spin.play(0); grad.play(0); });   // ローディングが消えてから開始
   }
-  assetsReady().then(play);
+  Promise.all([assetsReady(), window.gateReady || Promise.resolve()]).then(play);   // 読み込み＋閲覧用パスワード（js/gate.js）が済んでから開始
 
   /* ---------------------------------------------------------
      2) スクロール（AE 18.03s 以降を 0 起点で配置）
@@ -405,19 +387,7 @@
     var off = window.innerHeight / 2 - (t + b) / 2;
     el.style.top = off + "px"; el.style.bottom = -off + "px";
   }
-  // WHO WE ARE「人は、…」を 1 文字ずつの span に（inline のまま＝レイアウトは変わらない）
-  (function splitChars(el) {
-    Array.prototype.slice.call(el.childNodes).forEach(function (n) {
-      if (n.nodeType === 3) {
-        var frag = document.createDocumentFragment();
-        Array.prototype.forEach.call(n.textContent, function (ch) {
-          if (/\s/.test(ch)) { frag.appendChild(document.createTextNode(ch)); return; }
-          var s = document.createElement("span"); s.className = "ch"; s.textContent = ch; frag.appendChild(s);
-        });
-        n.parentNode.replaceChild(frag, n);
-      } else if (n.nodeType === 1 && n.tagName !== "BR") splitChars(n);
-    });
-  })($(".who__lead"));
+  M.splitChars($(".who__lead"));   // WHO WE ARE「人は、…」を 1 文字ずつの span に
   centerBlock("#who"); centerBlock("#what");
   // WHAT WE DO の見出しと more：暗転するレイヤー（#dark）の裏へ移す（位置は #what と同じ）
   var whatHead = document.createElement("div");
@@ -478,21 +448,21 @@
 
   /* --- WHO WE ARE → WHAT WE DO --- */
   /* WHO WE ARE → WHAT WE DO（スクロール量で指定）
-     ① WHO が出そろってから暗転まで（スクロールしても変化しない区間）：160vh
+     ① WHO が出そろってから暗転まで（スクロールしても変化しない区間）：300vh
      ② 暗転 100vh → 待ち 20vh → 枠と円の縮小 140vh → 文字 40vh（計 300vh）
         前半：背景と円の色が変わる → 枠と円の縮小を同時に → 最後の 2 割で文字を行ごとにずらして表示 */
   var VH_PER_S = 420 / 7.55;                 // タイムライン 1 秒あたりのスクロール量（従来と同じ）
   var vh = function (v) { return v / VH_PER_S; };   // スクロール量（vh）→ タイムラインの秒
   var WHO_IN = 20.17;                        // WHO WE ARE の 2 行目が出そろう
-  var DK = WHO_IN + vh(160);                 // ① 160vh：暗転（色が変わる）開始
+  var DK = WHO_IN + vh(300);                 // ① 300vh：暗転（色が変わる）開始
   var C_DUR = vh(100);                       // 暗転（背景と円の色が変わる）：100vh
   var RING_OFF = DK + C_DUR;                 // 暗転しきったら裏のカード内の円を消す
   var SHRINK = DK + C_DUR + vh(20);          // 暗転しきってから 20vh 待って、枠と円の縮小を同時に開始
   // SHRINK 以降（枠と円の縮小 → DX CONSULTING などの表示）はスクロール連動ではなく自動再生（下の auto）
   var END2 = SHRINK + vh(40);                // 自動再生の間のスクロールの余白 40vh → その後 80vh の待ち
 
-  // ① 待ち（160vh）の間、WHO WE ARE はスクロール量の 5% だけ上へ
-  sc.fromTo("#who", { y: 0 }, { y: function () { return -0.08 * window.innerHeight; }, duration: vh(160), ease: "none", immediateRender: false }, at(WHO_IN));
+  // ① 待ち（300vh）の間、WHO WE ARE は画面の高さの 5% だけ上へ
+  sc.fromTo("#who", { y: 0 }, { y: function () { return -0.05 * window.innerHeight; }, duration: vh(300), ease: "none", immediateRender: false }, at(WHO_IN));
   sc.fromTo("#dark", { opacity: 0 }, { opacity: 1, duration: C_DUR }, at(DK))         // 暗転（背景の色が変わる）
     .fromTo(root, { "--side-c": "#1b2531" }, { "--side-c": "#ffffff", duration: C_DUR }, at(DK))   // 左下の文字：暗転（紺）の上では白
     // 暗転の中の円は WHO の円と同じ位置から始まる（白→赤／シアン→青に色が変わるようにつながる）
@@ -507,7 +477,7 @@
     .fromTo("#whatHead .sec-head", { opacity: 0 }, { opacity: 1, duration: 0.01 }, at(RING_OFF))   // 暗転しきってから裏に表示 → 縮小で見えてくる
     .to("#card .ring", { opacity: 0, duration: 0.02 }, at(RING_OFF))
     .fromTo("#ringLeft", { opacity: 1 }, { opacity: 0, duration: 0.02, immediateRender: false }, at(RING_OFF))   // WHAT WE DO の裏に白い円を残さない
-    .to({}, { duration: vh(156) }, at(END2));   // WHAT WE DO が完成してから 160vh は待ち（lower.js で 5% だけ上へ。5% 分の 8vh を引き、従来の 4vh を足した 156vh）
+    .to({}, { duration: vh(194) }, at(END2));   // WHAT WE DO が完成してから 200vh は待ち（lower.js で 5% だけ上へ。5% 分の 10vh を引き、従来の 4vh を足した 194vh）
 
   // スクロールの長さ：タイムライン 1 秒あたりのスクロール量を従来と同じに保つ
   $("#scrollSpace").style.height = (100 + sc.duration() * VH_PER_S) + "vh";
@@ -612,10 +582,7 @@
   gsap.ticker.add(setSection);   // スクラブで遅れて動くタイムラインに合わせる
 
   // 画面外の CSS アニメーション（CAREERS の流れる文字）は止めておく：見えないところで描画し続けない
-  if ("IntersectionObserver" in window) $$(".careers__track").forEach(function (el) {
-    el.classList.add("is-paused");
-    new IntersectionObserver(function (es) { es.forEach(function (e) { el.classList.toggle("is-paused", !e.isIntersecting); }); }).observe(el);
-  });
+  M.pauseOffscreen(".careers__track");
 
   var SC_END = at(END2);                      // 動画の最後の動き
   var SC_TOTAL = sc.duration();

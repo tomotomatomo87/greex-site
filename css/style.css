@@ -31,6 +31,9 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: #fff; color: var(--navy); font-family: var(--ff-jp); }
 body { overflow-x: hidden; }
+/* 横のはみ出しは「切るだけ」にする（clip はスクロール領域を作らない）。hidden のままだと、スマホや開発者ツールの
+   端末表示ではページが横に広がって縮小表示になり、縦にスクロールできなくなる */
+html, body { overflow-x: clip; }
 a { color: inherit; text-decoration: none; }
 img { display: block; }
 
@@ -205,10 +208,11 @@ img { display: block; }
 /* WHO WE ARE / WHAT WE DO の見出し（Figma の tsec__title）：Nunito Sans Light 108・行間 150%、
    文字は左から 120、下に 16 空けて 1px の線（白 90%）。線は文字の右 16 まで */
 .sec-title {
-  position: absolute; left: 0; bottom: 0; margin: 0; padding: 0 calc(16 * var(--u)) calc(16 * var(--u)) calc(120 * var(--u));
+  position: absolute; left: 0; bottom: 0; margin: 0; padding: 0 calc(16 * var(--u)) 0 calc(120 * var(--u));
   border-bottom: 1px solid rgba(255, 255, 255, .9);
   font-family: var(--ff-en); font-weight: 300; color: #fff; white-space: nowrap;
-  font-size: calc(108 * var(--u)); letter-spacing: .08em; line-height: 1.5;
+  font-size: calc(108 * var(--u)); letter-spacing: .08em; line-height: 1.418;
+  /* 文字（ベースライン）から下の線まで：以前 約 61.5（行の下の余り 45.5＋余白 16）→ 2/3 の 約 41。線の位置は変えず、文字を線に寄せる */
 }
 #who .sec-title { letter-spacing: .015em; }   /* WHO WE ARE は字間 1.5% */
 .more {
@@ -338,7 +342,17 @@ img { display: block; }
 .loader.is-show, .is-reloading .loader { opacity: 1; visibility: visible; transition: opacity .2s ease, visibility 0s; }
 /* 最初の読み込み：画像・書体がそろうまでローディングだけを表示（main.js が html に is-loaded を付けたらフェードアウト） */
 html:not(.is-loaded) .loader { opacity: 1; visibility: visible; transition: none; }
-html:not(.is-loaded) body > :not(.loader) { visibility: hidden; }
+html:not(.is-loaded) body > :not(.loader):not(.gate) { visibility: hidden; }
+/* 閲覧用パスワード（js/gate.js）：ローディングより手前。通ったら消す */
+.gate { position: fixed; inset: 0; z-index: 2147483600; display: none; align-items: center; justify-content: center; background: #fff; transition: opacity .5s ease; }
+.is-gated .gate { display: flex; }
+.gate.is-out { opacity: 0; pointer-events: none; }
+.gate__form { display: flex; flex-direction: column; align-items: stretch; gap: 14px; width: min(320px, 80vw); }
+.gate__label { font: 300 13px/1 var(--ff-en); letter-spacing: .2em; color: var(--navy); }
+.gate__input { height: 48px; padding: 0 16px; border: 1px solid rgba(27, 37, 49, .3); border-radius: 0; font: 400 16px/1 var(--ff-en); letter-spacing: .1em; color: var(--navy); background: #fff; outline: none; }
+.gate__input:focus { border-color: var(--navy); }
+.gate__btn { height: 48px; border: 0; background: var(--navy); color: #fff; font: 400 13px/1 var(--ff-en); letter-spacing: .2em; cursor: pointer; }
+.gate__err { min-height: 1.5em; margin: 0; font: 400 12px/1.5 var(--ff-jp); color: #d0384b; }
 /* ローディング：読み込みの進み具合を横のバーで表示（--lp：0〜1、main.js が更新） */
 .loader__ring { display: none; }
 .loader::before, .loader::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; }   /* 画面の横幅いっぱい */
@@ -361,7 +375,7 @@ html:not(.is-loaded) body > :not(.loader) { visibility: hidden; }
 .st-row { display: flex; align-items: flex-end; justify-content: space-between; }
 .st { width: calc(1099 * var(--u)); display: flex; flex-direction: column; gap: calc(24 * var(--u)); }
 /* セクションの見出し（Figma の st）：Nunito Sans Light 108・字間 8%・行間 150%、見出しの 24 下に 1px の線（幅 1099）。線の上のバーはなし */
-.st__title { margin: 0; font: 300 calc(108 * var(--u))/1.5 var(--ff-en); letter-spacing: .08em; color: var(--navy); white-space: nowrap; }
+.st__title { margin: calc(23.2 * var(--u)) 0 calc(-23.2 * var(--u)); font: 300 calc(108 * var(--u))/1.5 var(--ff-en); letter-spacing: .08em; color: var(--navy); white-space: nowrap; }
 .st__line { position: relative; height: 1px; background: #1b2531; }
 .st__bar { display: none; }
 .arrow-link { display: flex; align-items: center; gap: calc(16 * var(--u)); font: 700 calc(14 * var(--u))/1.5 var(--ff-jp); letter-spacing: .01em; color: var(--navy); }
@@ -393,14 +407,16 @@ html:not(.is-loaded) body > :not(.loader) { visibility: hidden; }
 /* 丸ごとの墨（直径 4064、中心は頂点の 1969 下）。色は四角い背景の上端と同じ */
 .works-ink__disk {
   position: absolute; left: calc(50% - 2032 * var(--u)); top: calc(7 * var(--u)); width: calc(4064 * var(--u)); height: calc(4064 * var(--u));
-  background: var(--ink-c, #2e3439);   /* NEWS では明るいグレー */
-  -webkit-mask: url(../assets/img/works-disk.webp) center / 100% 100% no-repeat; mask: url(../assets/img/works-disk.webp) center / 100% 100% no-repeat;
+  /* 形と色は画像（.works-ink__img：色付きの墨の円。OUR WORKS は濃いグレー、NEWS は明るいグレー）。
+     以前は CSS のマスクで形を作っていたが、マスクは画面に入った瞬間に 4064px の画像を展開する（約 0.2 秒）ため、
+     描く演出の最初が飛んで「ぱっと」出て見えた。<img> にして読み込み中に展開しておく（GXMotion.assetsReady が decode する） */
   animation: worksSpin 300s linear infinite; animation-play-state: paused; will-change: transform;
 }
 .works-ink.is-spin .works-ink__disk { animation-play-state: running; }
+.works-ink__img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 /* NEWS：OUR WORKS と同じ墨の丸（明るいグレー）を上端に置く。丸は OUR WORKS の下の余白（800）の中に出る。
    墨・背景（明るいグレー）・見出し・カードは最初から表示（表示アニメーションなし）。墨のゆっくりした回転だけ動く */
-#news { --ink-c: #e8e9ea; --rect-o: 1; --wc: 1; background: #2e3439; overflow: visible; clip-path: inset(calc(-430 * var(--u)) 0 0 0); }
+#news { --rect-o: 1; --wc: 1; background: #2e3439; overflow: visible; clip-path: inset(calc(-430 * var(--u)) 0 0 0); }
 /* 背景（明るいグレー）：墨の弧とつながるように、NEWS の上端より 100 上から */
 #news::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: calc(-100 * var(--u)); background: #e8e9ea; opacity: var(--rect-o); z-index: 0; pointer-events: none; }
 #news .works-ink { top: calc(-430 * var(--u)); -webkit-mask-image: none; mask-image: none; }   /* 描く演出なし（最初から表示・回転のみ）。帯：-430 〜 -90（丸の頂点は NEWS の上端より 360 上） */
